@@ -8,6 +8,8 @@ Specs:
   jev[:<model>]                  TypeSafe Jev (optional)
   jev:openrouter:<model>         Jev through OpenRouter's Decisions API,
                                  e.g. jev:openrouter:typesafe/jev-1.14
+  imajev[:<model>]               Imajev served on this Mac, no key
+                                 (scripts/imajev.sh); also jev:imajev-4b
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ DECIDERS: dict[str, str] = {
     "structured": "structured",
     "jev": "jev",
     "typesafe": "jev",
+    "imajev": "imajev",
 }
 
 

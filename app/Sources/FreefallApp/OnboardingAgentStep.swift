@@ -14,7 +14,7 @@ enum KeyCheckPhase: Equatable {
 extension OnboardingView {
     static let manualProviders: [(value: String, title: String)] = [
         ("OpenAI", "OpenAI"), ("Anthropic", "Anthropic"), ("Gemini", "Gemini"),
-        ("OpenRouter", "OpenRouter"), ("Local", "Ollama"),
+        ("OpenRouter", "OpenRouter"), ("Local", "Ollama"), ("Custom", "Your server"),
     ]
 
     var chosen: BrainLaunch.Provider { BrainLaunch.provider(named: state.provider) }
@@ -37,7 +37,7 @@ extension OnboardingView {
         let model = provider == state.provider ? state.model : BrainLaunch.provider(named: provider).defaultModel
         let r = Disclosure.recipients(provider: provider, model: model, liveProvider: nil,
                                       openAIKey: state.keyIsSaved("OPENAI_API_KEY"),
-                                      localBaseURL: state.localBaseURL, voiceLocal: state.voiceStaysLocal)
+                                      localBaseURL: state.baseURL(for: provider), voiceLocal: state.voiceStaysLocal)
         return r.isEmpty ? "Data stays on this Mac" : "Data goes to \(Disclosure.list(r))"
     }
 
@@ -185,6 +185,10 @@ extension OnboardingView {
                         if state.provider == "Local" {
                             Text("Ollama on this Mac. No key, no cloud. Install Ollama and pull the model once; Freefall never downloads it for you.")
                                 .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                        } else if state.provider == "Custom" {
+                            Text("A proxy, LM Studio, vLLM or any server that speaks /v1/chat/completions. If it needs a key, add it in Settings > Models.")
+                                .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                            serverRow
                         } else {
                             keyRow
                         }
@@ -244,6 +248,23 @@ extension OnboardingView {
             }
             Text("Get one at \(chosen.keyHint). Kept as \(account) in your login Keychain.")
                 .font(.callout).foregroundStyle(OB.ink2)
+        }
+    }
+
+    var serverRow: some View {
+        let placeholder = state.configFileBaseURL(vendor: "openai-compatible") ?? "http://127.0.0.1:8000/v1"
+        return HStack(spacing: 10) {
+            Text("Server").font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink2)
+            Group {
+                if isStatic {
+                    OBFieldLook(text: state.serverURL.isEmpty ? placeholder : state.serverURL, mono: true).frame(width: 260)
+                } else {
+                    TextField(placeholder, text: $state.serverURL).font(.system(.body, design: .monospaced))
+                        .textFieldStyle(.roundedBorder).frame(width: 260)
+                        .onSubmit { state.applyBrainSettings() }
+                }
+            }
+            .obControl("Server address", hint: "The /v1 address of your server. Empty uses the one in config.toml.")
         }
     }
 

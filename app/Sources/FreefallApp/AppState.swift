@@ -138,6 +138,10 @@ final class AppState: ObservableObject {
     @Published var brainURL: String { didSet { defaults.set(brainURL, forKey: "brainURL") } }
     @Published var provider: String { didSet { defaults.set(provider, forKey: "provider") } }
     @Published var model: String { didSet { defaults.set(model, forKey: "model") } }
+    /// Where the Custom server answers; "" leaves the config file in charge.
+    @Published var serverURL: String { didSet { defaults.set(serverURL, forKey: "serverURL") } }
+    /// A `BrainLaunch.deciders` id; "" leaves the config file in charge.
+    @Published var deciderChoice: String { didSet { defaults.set(deciderChoice, forKey: "deciderChoice") } }
     @Published var driveConsent: Bool { didSet { defaults.set(driveConsent, forKey: "driveConsent"); if !driveConsent && mode == .drive { mode = .background } } }
     /// Ask before sending, deleting, paying or entering credentials (default
     /// on). Off: Freefall never asks. Sent to the brain in session.create.
@@ -367,6 +371,8 @@ final class AppState: ObservableObject {
         brainURL = d.string(forKey: "brainURL") ?? Freefall.defaultBrainURL
         provider = d.string(forKey: "provider") ?? "OpenAI"
         model = d.string(forKey: "model") ?? "gpt-6-luna"
+        serverURL = d.string(forKey: "serverURL") ?? ""
+        deciderChoice = d.string(forKey: "deciderChoice") ?? ""
         driveConsent = d.bool(forKey: "driveConsent")
         confirmRisky = d.object(forKey: "confirmRisky") as? Bool ?? true
         let storedCountdown = d.object(forKey: "countdown") as? Int ?? 3
@@ -426,7 +432,10 @@ final class AppState: ObservableObject {
     /// The voice is set to stay on this Mac: the Whisper server or a speech
     /// model downloaded in Settings > Voice. Live, which streams the mic, stays off.
     var voiceKeptLocal: Bool { voiceLocal || !speechModel.isEmpty }
-    var brainArguments: [String] { BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel).serveArguments }
+    var brainArguments: [String] {
+        BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel).serveArguments
+            + BrainLaunch.serverArguments(provider: provider, serverURL: serverURL, decider: deciderChoice)
+    }
 
     /// What the connected brain says about its speech-to-text
     /// (`session.created.voice_local`); nil before it says so or for an older brain.
@@ -456,10 +465,20 @@ final class AppState: ObservableObject {
                               voiceLocal: voiceStaysLocal)
     }
 
-    /// Where the Local (Ollama) model runs, as the brain will read it.
-    var localBaseURL: String? {
+    /// Where the selected Local or Custom server runs, as the brain will read it.
+    var localBaseURL: String? { baseURL(for: provider) }
+
+    func baseURL(for name: String) -> String? {
+        let vendor = BrainLaunch.provider(named: name).vendor
+        guard vendor == "ollama" || vendor == "openai-compatible" else { return nil }
+        let typed = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        if vendor == "openai-compatible", BrainLaunch.isServerURL(typed) { return typed }
+        return configFileBaseURL(vendor: vendor)
+    }
+
+    func configFileBaseURL(vendor: String) -> String? {
         let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/freefall/config.toml")
-        return Disclosure.ollamaBaseURL(env: ProcessInfo.processInfo.environment,
+        return Disclosure.configBaseURL(vendor: vendor, env: ProcessInfo.processInfo.environment,
                                         configText: try? String(contentsOf: config, encoding: .utf8))
     }
 

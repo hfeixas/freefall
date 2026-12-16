@@ -71,6 +71,7 @@ def _key_vendor(spec: str) -> str | None:
         "lmstudio",
         "vllm",
         "openai-compatible",
+        "imajev",
         "whisper-local",
         "chatgpt",
         "codex",
@@ -78,6 +79,8 @@ def _key_vendor(spec: str) -> str | None:
         "canary",
         "whisper",
     }:
+        return None
+    if vendor == "jev" and rest.startswith("imajev"):
         return None
     if vendor == "structured":
         return _key_vendor(rest)
@@ -1265,6 +1268,7 @@ def build_parser() -> argparse.ArgumentParser:
     for key in ("provider", "decider", "stt", "config"):
         serve.add_argument("--" + key)
     serve.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
+    serve.add_argument("--base-url", metavar="URL", help="server address for the --provider vendor, over config")
     serve.add_argument("--runs-dir", help="write a JSONL timing log per app session here (local only)")
     serve.add_argument("--pointer", help="pointer lane for `point` lines: dexter or dexter:ws://host:port/ws")
     serve.set_defaults(func=cmd_serve)
@@ -1493,6 +1497,15 @@ def cmd_serve(args):
     cfg = _config_from_args(args)
     if getattr(args, "runs_dir", None):
         cfg.log_sessions = True
+    if url := getattr(args, "base_url", None):
+        vendor = split_spec(cfg.provider)[0]
+        # The variable wins over the config file, as a flag should.
+        os.environ[f"FREEFALL_{vendor.upper().replace('-', '_')}_BASE_URL"] = url
+        try:
+            cfg.base_url(vendor)  # refuses cleartext to another host
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     print(interpreter_line(), flush=True)
     for note in serve_notes(cfg):
         print(f"note: {note}", flush=True)
@@ -1516,6 +1529,14 @@ def cmd_serve(args):
         except PointerError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
+    if split_spec(cfg.decider)[0] == "imajev" or cfg.decider.startswith("jev:imajev"):
+        from .decide import imajev
+
+        state = imajev.ensure_server(cfg.base_url("imajev"))
+        if state == "not installed":
+            print("note: Imajev is not installed (scripts/imajev.sh install): risky steps will ask first", flush=True)
+        elif state == "started":
+            print(f"note: starting Imajev (log: {imajev.LOG}); until it is loaded, steps ask first", flush=True)
     print(
         f"brain listening on ws://{args.host}:{args.port}/v1/session (provider={cfg.provider} decider={cfg.decider})",
         flush=True,

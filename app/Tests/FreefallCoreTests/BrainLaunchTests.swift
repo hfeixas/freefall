@@ -11,7 +11,8 @@ import Testing
         #expect(BrainLaunch.spec(provider: "Demo", model: "") == "fake:demo")
         #expect(BrainLaunch.spec(provider: "openai", model: "gpt-6-luna") == "openai:gpt-6-luna")
         #expect(BrainLaunch.keyAccounts == ["OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
-                                            "DEEPSEEK_API_KEY"])
+                                            "DEEPSEEK_API_KEY",
+                                             "OPENAI_COMPATIBLE_API_KEY"])
         #expect(BrainLaunch.spec(provider: "DeepSeek", model: "") == "deepseek:deepseek-flash")
         #expect(BrainLaunch.provider(named: "Demo").keyAccount == nil)
     }
@@ -187,5 +188,25 @@ import Testing
         #expect(BrainLaunch.explain(logTail: "PermissionError: ~/.freefall must be private (0700)", port: 1).contains("chmod 700"))
         #expect(BrainLaunch.explain(logTail: "boom\nValueError: bad provider\n\n", port: 1) == "The brain stopped: ValueError: bad provider")
         #expect(BrainLaunch.explain(logTail: "", port: 1).contains("brain.log"))
+    }
+
+    @Test func customServerArgumentsPassOnlyWellFormedValues() {
+        #expect(BrainLaunch.serverArguments(provider: "Custom", serverURL: " http://127.0.0.1:9000/v1 ", decider: "imajev")
+            == ["--base-url", "http://127.0.0.1:9000/v1", "--decider", "imajev"])
+        #expect(BrainLaunch.serverArguments(provider: "OpenAI", serverURL: "http://127.0.0.1:9000/v1", decider: "").isEmpty)
+        for bad in ["", "--help", "ws://127.0.0.1:8765/v1/session", "file:///etc/hosts", "http://user:pw@host/v1"] {
+            #expect(BrainLaunch.serverArguments(provider: "Custom", serverURL: bad, decider: "--nope").isEmpty)
+        }
+        #expect(BrainLaunch.spec(provider: "Custom", model: "my-model") == "openai-compatible:my-model")
+        #expect(BrainLaunch.brainKeyAccounts(provider: "Custom", liveProvider: "").contains("OPENAI_COMPATIBLE_API_KEY"))
+    }
+
+    @Test func customServerIsAlwaysNamedAsARecipient() {
+        #expect(Disclosure.recipients(provider: "Custom", liveProvider: nil, openAIKey: false,
+                                      localBaseURL: "http://127.0.0.1:9000/v1") == ["your server at 127.0.0.1:9000"])
+        #expect(Disclosure.recipients(provider: "Custom", liveProvider: nil, openAIKey: false)
+            == ["your server at localhost:8000"])
+        #expect(Disclosure.configBaseURL(vendor: "openai-compatible", env: [:],
+                                         configText: "[base_urls]\nopenai-compatible = \"http://h:1/v1\"\n") == "http://h:1/v1")
     }
 }

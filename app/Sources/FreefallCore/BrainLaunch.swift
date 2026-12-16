@@ -11,6 +11,8 @@ public enum BrainLaunch {
         public let keyAccount: String?  // Keychain account = env var name
         public let defaultModel: String
         public let keyHint: String  // where to get a key, plain words
+        /// A key the server may want but works without (a custom server).
+        public var optionalKey: String? = nil
         /// Replays a fixed script without looking at the screen: dry run only.
         public var scripted: Bool { vendor == "fake" }
     }
@@ -52,6 +54,9 @@ public enum BrainLaunch {
                  defaultModel: "deepseek-flash", keyHint: "platform.deepseek.com/api_keys"),
         Provider(name: "Local", vendor: "ollama", keyAccount: nil,
                  defaultModel: "qwen2.5vl:7b", keyHint: "Runs on this Mac with Ollama, no key needed"),
+        Provider(name: "Custom", vendor: "openai-compatible", keyAccount: nil,
+                 defaultModel: "default", keyHint: "Any server that speaks /v1/chat/completions: a proxy, LM Studio, vLLM",
+                 optionalKey: "OPENAI_COMPATIBLE_API_KEY"),
         Provider(name: ChatGPTPlan.providerName, vendor: "chatgpt", keyAccount: nil,
                  defaultModel: "default", keyHint: "Uses your own Codex CLI (codex login), no API key"),
         Provider(name: "Demo", vendor: "fake", keyAccount: nil,
@@ -59,7 +64,29 @@ public enum BrainLaunch {
     ]
 
     /// Every Keychain account the app can store (Settings > Models > API keys).
-    public static var keyAccounts: [String] { providers.compactMap(\.keyAccount) }
+    public static var keyAccounts: [String] { providers.compactMap(\.keyAccount) + providers.compactMap(\.optionalKey) }
+
+    /// Decision models the app offers ("" leaves the config file in charge).
+    public static let deciders: [(id: String, title: String)] = [
+        ("", "From the config file"), ("local", "Built-in rules"), ("imajev", "Imajev on this Mac"),
+    ]
+
+    /// An http(s) address with a host, the only thing passed as a server address.
+    public static func isServerURL(_ value: String) -> Bool {
+        guard let u = URL(string: value), let scheme = u.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = u.host, !host.isEmpty, u.user == nil, u.password == nil else { return false }
+        return true
+    }
+
+    /// Extra `serve` arguments for a custom server and the decision model.
+    /// Unknown or malformed values are left out, so the config file applies.
+    public static func serverArguments(provider name: String, serverURL: String, decider: String) -> [String] {
+        var out: [String] = []
+        let url = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        if provider(named: name).vendor == "openai-compatible", isServerURL(url) { out += ["--base-url", url] }
+        if !decider.isEmpty, deciders.contains(where: { $0.id == decider }) { out += ["--decider", decider] }
+        return out
+    }
 
     /// The accounts handed to the brain the app starts: the selected
     /// provider's key, the Live model's key, and the OpenAI key, which the
@@ -72,7 +99,8 @@ public enum BrainLaunch {
                        "openai-realtime": "OPENAI_API_KEY", "realtime": "OPENAI_API_KEY",
                        "openai": "OPENAI_API_KEY"][liveVendor]
         var out: [String] = []
-        for a in [provider(named: name).keyAccount, liveKey, "OPENAI_API_KEY"].compactMap({ $0 }) where !out.contains(a) {
+        let chosen = provider(named: name)
+        for a in [chosen.keyAccount, chosen.optionalKey, liveKey, "OPENAI_API_KEY"].compactMap({ $0 }) where !out.contains(a) {
             out.append(a)
         }
         return out

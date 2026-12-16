@@ -182,6 +182,22 @@ struct SettingsView: View {
                         .onSubmit { state.brainSettingsChanged() }
                 }
             }
+            if state.provider == "Custom" {
+                LabeledContent("Server address") {
+                    TextField(state.configFileBaseURL(vendor: "openai-compatible") ?? "http://127.0.0.1:8000/v1",
+                              text: $state.serverURL)
+                        .font(T.mono).textFieldStyle(.roundedBorder).frame(width: 250)
+                        .onSubmit { state.brainSettingsChanged() }
+                }
+            }
+            Picker("Decision model", selection: Binding(get: { state.deciderChoice }, set: { id in
+                state.deciderChoice = id
+                state.brainSettingsChanged()
+            })) {
+                ForEach(BrainLaunch.deciders, id: \.id) { Text($0.title).tag($0.id) }
+            }
+            Text("Judges whether a step is risky enough to ask first. The built-in ask-first rules always apply. Imajev needs scripts/imajev.sh install.")
+                .font(T.callout).foregroundStyle(P.ink2)
             ChatGPTPlanRow(state: state)
         }
     }

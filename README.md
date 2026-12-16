@@ -352,6 +352,16 @@ With `run --voice`, Freefall keeps listening if speech-to-text fails or the deci
 
 With `run --voice-file`, the decision model checks whether you were addressing Freefall. If the model gives no answer, Freefall skips that utterance and keeps listening. When the file ends without an accepted request, the command exits with code 3 if transcription or a decision failed, or code 1 for silence or background speech alone.
 
+### Your own server, and a decision model on your Mac
+
+In the app, **Custom** (onboarding: "Your server") takes a server address and a model name for anything that speaks `/v1/chat/completions`: a proxy, LM Studio or vLLM. A key is optional (Settings > Models). The server is named in the disclosure even on 127.0.0.1, because it may forward your screen elsewhere. From the terminal:
+
+```bash
+freefall serve --provider openai-compatible:MODEL --base-url http://127.0.0.1:8000/v1
+```
+
+[Imajev](https://github.com/mohit67890/imajev) is an open, image-capable decision model that runs on Apple silicon. `scripts/imajev.sh install` downloads it (about 10 GB, pinned revisions). Then pick **Imajev on this Mac** as the decision model, or set `decider = "imajev"` in the config file. The brain starts and stops its server. While it loads, risky steps ask first, and the built-in ask-first rules apply whatever it scores.
+
 Speech-to-text (`--stt`) for push to talk: `openai:gpt-4o-mini-transcribe` by default, `deepseek:asr`, `gemini:<model>`, or on this computer, with no key (table below). `freefall serve` and the app use `deepseek:asr` by themselves when DeepSeek is the model and no OpenAI key is set.
 
 | Model | Download | Notes |

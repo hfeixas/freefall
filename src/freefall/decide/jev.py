@@ -81,6 +81,11 @@ class JevDecider:
 
 
 def create(model, config):
+    if model and model.startswith("imajev"):
+        # jev:imajev-4b -> the server on this Mac, not TypeSafe
+        from . import imajev
+
+        return imajev.create(model, config)
     if model and model.startswith("openrouter:"):
         # jev:openrouter:typesafe/jev-1.14 -> OpenRouter Decisions API
         return JevDecider(
